@@ -4,9 +4,10 @@ from flask import Blueprint, g, request
 from sqlalchemy import select
 
 from shoplite.api.helpers import json_body, login_required
-from shoplite.errors import NotFound
+from shoplite.errors import NotFound, ValidationError
 from shoplite.extensions import db
 from shoplite.models import Order
+from shoplite.models.order import ORDER_STATUSES
 from shoplite.services.checkout import checkout
 from shoplite.utils.pagination import page_args, paginate
 from shoplite.utils.validation import get_str
@@ -27,10 +28,16 @@ def place_order():
 @orders_bp.get("")
 @login_required
 def list_orders():
-    """List the user's own orders, newest first."""
+    """List the user's own orders, newest first; ?status=paid shows only orders in that status."""
     page, per_page = page_args(request.args)
     stmt = (select(Order).where(Order.user_id == g.current_user.id)
             .order_by(Order.created_at.desc(), Order.id.desc()))
+    status = request.args.get("status")
+    if status is not None:
+        if status not in ORDER_STATUSES:
+            raise ValidationError(f"'status' must be one of {', '.join(ORDER_STATUSES)}",
+                                  details={"field": "status"})
+        stmt = stmt.where(Order.status == status)
     return paginate(stmt, page, per_page, lambda order: order.to_dict())
 
 
