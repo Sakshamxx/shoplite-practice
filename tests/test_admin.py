@@ -56,3 +56,22 @@ def test_unknown_route_is_json_404(client):
     response = client.get("/no-such-route")
     assert response.status_code == 404
     assert response.get_json()["error"]["code"] == "SL-HTTP-404"
+
+
+def test_customer_export_counts_paid_orders(client, admin_headers, customer, product, buy):
+    """Each customer appears once, with paid orders and spend; failed payments don't count."""
+    headers, sku = customer("buyer@shoplite.test"), product(price="100.00")
+    customer("browser@shoplite.test")
+    buy(headers, {sku: 1})
+    buy(headers, {sku: 1}, payment_token="tok_declined")
+    rows = {row["email"]: row for row in
+            client.get("/admin/customers/export", headers=admin_headers).get_json()["customers"]}
+    assert rows["buyer@shoplite.test"]["orders"] == 1
+    assert rows["buyer@shoplite.test"]["spent_paise"] == 10000 + 4900
+    assert rows["browser@shoplite.test"]["orders"] == 0
+    assert "admin@shoplite.test" not in rows
+
+
+def test_customer_export_needs_admin(client, customer):
+    """Customers can't export the customer list."""
+    assert client.get("/admin/customers/export", headers=customer()).status_code == 403

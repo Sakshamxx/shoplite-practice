@@ -3,6 +3,11 @@
 All notable changes to ShopLite are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `GET /admin/customers/export`: every customer with their paid order count and total spend, for the marketing team's CRM import.
+
 ## [2.0.0] - 2026-09-15
 
 ### Added

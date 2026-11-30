@@ -1,13 +1,15 @@
 """Admin-only endpoints: products, stock and all orders."""
 
 from flask import Blueprint, request
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from shoplite import warehouse_client
 from shoplite.api.helpers import json_body, require_admin
 from shoplite.errors import NotFound, ValidationError
 from shoplite.extensions import db
-from shoplite.models import Order
+from shoplite.models import Order, User
+from shoplite.models.order import STATUS_PAID, STATUS_SHIPPED
+from shoplite.models.user import ROLE_CUSTOMER
 from shoplite.services import catalog, shipping, stock
 from shoplite.utils.money import to_paise
 from shoplite.utils.pagination import page_args, paginate
@@ -58,6 +60,21 @@ def update_product(sku: str):
     if "is_active" in body:
         changes["is_active"] = get_bool(body, "is_active", default=True)
     return catalog.update_product(product, changes).to_dict()
+
+
+@admin_bp.get("/customers/export")
+def export_customers():
+    """Every customer with their paid order count and total spend, for the CRM import."""
+    paid = Order.status.in_((STATUS_PAID, STATUS_SHIPPED))
+    stmt = (select(User.id, User.email, User.name, User.created_at,
+                   func.count(Order.id).filter(paid).label("orders"),
+                   func.coalesce(func.sum(Order.total_paise).filter(paid), 0).label("spent_paise"))
+            .outerjoin(Order, Order.user_id == User.id)
+            .where(User.role == ROLE_CUSTOMER)
+            .group_by(User.id)
+            .order_by(User.id))
+    rows = db.session.execute(stmt).mappings()
+    return {"customers": [{**row, "created_at": row["created_at"].isoformat()} for row in rows]}
 
 
 @admin_bp.post("/inventory/<sku>")
