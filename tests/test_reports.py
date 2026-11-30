@@ -1,5 +1,7 @@
 """Admin reports."""
 
+from datetime import timedelta
+
 
 def test_sales_summary_counts_paid_orders_only(client, admin_headers, customer, product, buy):
     """Failed payments are not revenue."""
@@ -46,3 +48,15 @@ def test_report_params_cannot_inject_sql(client, admin_headers, customer, produc
 def test_reports_are_admin_only(client, customer):
     """Customers get 403."""
     assert client.get("/reports/low-stock", headers=customer()).status_code == 403
+
+
+def test_reports_are_cached_for_a_minute(client, admin_headers, customer, product, buy, move_clock):
+    """A second load within 60 seconds is served from the cache; after that it is fresh."""
+    headers, sku = customer(), product(price="1000.00")
+    url = "/reports/sales-summary?start=2020-01-01&end=2030-01-01"
+    buy(headers, {sku: 1})
+    assert client.get(url, headers=admin_headers).get_json()["orders"] == 1
+    buy(headers, {sku: 1})
+    assert client.get(url, headers=admin_headers).get_json()["orders"] == 1
+    move_clock(timedelta(seconds=61))
+    assert client.get(url, headers=admin_headers).get_json()["orders"] == 2

@@ -6,6 +6,7 @@ from sqlalchemy import DateTime, bindparam, text
 
 from shoplite import faults
 from shoplite.extensions import db
+from shoplite.utils.cache import cached
 
 SALES_SUMMARY_SQL = text("""
     SELECT COUNT(*)                         AS orders,
@@ -40,6 +41,7 @@ LOW_STOCK_SQL = text("""
 """)
 
 
+@cached(60)
 def sales_summary(start: datetime, end: datetime) -> dict:
     """Orders, revenue, discounts and average order value between two dates."""
     faults.maybe_slow_query()
@@ -48,6 +50,7 @@ def sales_summary(start: datetime, end: datetime) -> dict:
             **{key: int(value) for key, value in row.items()}}
 
 
+@cached(60)
 def top_products(start: datetime, end: datetime, limit: int) -> list[dict]:
     """Best-selling products by units between two dates."""
     faults.maybe_slow_query()
@@ -55,6 +58,7 @@ def top_products(start: datetime, end: datetime, limit: int) -> list[dict]:
     return [dict(row) for row in rows.mappings()]
 
 
+@cached(60)
 def low_stock(threshold: int) -> list[dict]:
     """Active products with sellable stock at or below the threshold."""
     faults.maybe_slow_query()
