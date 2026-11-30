@@ -3,10 +3,13 @@
 from flask import Blueprint, g
 
 from shoplite.api.helpers import bearer_token, json_body, login_required
+from shoplite.extensions import db
 from shoplite.services import auth as auth_service
 from shoplite.utils.validation import get_str
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
+
+PROTECTED_FIELDS = {"id", "password_hash", "created_at"}
 
 
 @auth_bp.post("/register")
@@ -42,3 +45,18 @@ def logout():
 def me():
     """Return the logged-in user."""
     return g.current_user.to_dict()
+
+
+@auth_bp.patch("/me")
+@login_required
+def update_me():
+    """Change your own profile, for example {"name": "Asha Rao"}."""
+    body = json_body()
+    if "name" in body:
+        body["name"] = get_str(body, "name", max_len=120)
+    user = g.current_user
+    for field, value in body.items():
+        if field not in PROTECTED_FIELDS and hasattr(user, field):
+            setattr(user, field, value)
+    db.session.commit()
+    return user.to_dict()
