@@ -54,3 +54,17 @@ def test_categories_are_listed(client, product):
     """Categories created with products are listed with slugs."""
     product(category="Home & Kitchen")
     assert client.get("/categories").get_json()["items"][0]["slug"] == "home-kitchen"
+
+
+def test_products_sort_by_price(client, product):
+    """?sort=price&order=desc lists the most expensive first."""
+    cheap, dear = product(price="100.00"), product(price="900.00")
+    skus = [p["sku"] for p in client.get("/products?sort=price&order=desc").get_json()["items"]]
+    assert skus.index(dear) < skus.index(cheap)
+
+
+def test_products_default_sort_is_sku(client, product):
+    """Without ?sort= the list stays in SKU order."""
+    first, second = product(sku="AAA-0001"), product(sku="ZZZ-0001")
+    skus = [p["sku"] for p in client.get("/products").get_json()["items"]]
+    assert skus.index(first) < skus.index(second)
