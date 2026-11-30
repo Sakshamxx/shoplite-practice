@@ -56,3 +56,31 @@ def test_unknown_route_is_json_404(client):
     response = client.get("/no-such-route")
     assert response.status_code == 404
     assert response.get_json()["error"]["code"] == "SL-HTTP-404"
+
+
+def test_bulk_price_update(client, admin_headers, product):
+    """Several prices change in one request."""
+    first, second = product(price="100.00"), product(price="200.00")
+    response = client.post("/admin/products/prices", headers=admin_headers, json={"prices": [
+        {"sku": first, "price": "149.00"}, {"sku": second, "price": "249.50"}]})
+    assert response.status_code == 200
+    assert response.get_json() == {"updated": 2}
+    assert client.get(f"/products/{second}").get_json()["price_paise"] == 24950
+
+
+def test_bulk_price_update_changes_nothing_on_a_bad_row(client, admin_headers, product):
+    """One bad row rejects the whole file, and the errors name the rows."""
+    sku = product(price="100.00")
+    response = client.post("/admin/products/prices", headers=admin_headers, json={"prices": [
+        {"sku": sku, "price": "149.00"}, {"sku": "NOPE", "price": "1.00"},
+        {"sku": sku, "price": "abc"}]})
+    assert response.status_code == 422
+    rows = [row["row"] for row in response.get_json()["error"]["details"]["rows"]]
+    assert rows == [1, 2]
+    assert client.get(f"/products/{sku}").get_json()["price_paise"] == 10000
+
+
+def test_bulk_price_update_needs_admin(client, customer):
+    """Customers can't change prices."""
+    response = client.post("/admin/products/prices", headers=customer(), json={"prices": []})
+    assert response.status_code == 403
