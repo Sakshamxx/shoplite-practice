@@ -3,6 +3,11 @@
 All notable changes to ShopLite are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `POST /admin/products/prices`: change many prices in one request, for the merchandising team's weekly price file. All rows are checked before anything changes.
+
 ## [2.0.0] - 2026-09-15
 
 ### Added

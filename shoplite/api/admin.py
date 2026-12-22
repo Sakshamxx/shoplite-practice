@@ -7,7 +7,7 @@ from shoplite import warehouse_client
 from shoplite.api.helpers import json_body, require_admin
 from shoplite.errors import NotFound, ValidationError
 from shoplite.extensions import db
-from shoplite.models import Order
+from shoplite.models import Order, Product
 from shoplite.services import catalog, shipping, stock
 from shoplite.utils.money import to_paise
 from shoplite.utils.pagination import page_args, paginate
@@ -58,6 +58,46 @@ def update_product(sku: str):
     if "is_active" in body:
         changes["is_active"] = get_bool(body, "is_active", default=True)
     return catalog.update_product(product, changes).to_dict()
+
+
+@admin_bp.post("/products/prices")
+def bulk_update_prices():
+    """Change many prices at once: {"prices": [{"sku": "FLT-0001", "price": "499.00"}, ...]}.
+
+    Every row is checked first; if any row is wrong, nothing changes and the errors are listed.
+    """
+    body = json_body()
+    rows = body.get("prices")
+    errors = []
+    valid = []
+    if isinstance(rows, list) and rows:
+        for i, row in enumerate(rows):
+            if isinstance(row, dict):
+                if "sku" in row and "price" in row:
+                    if isinstance(row["sku"], str):
+                        p = db.session.scalar(select(Product).where(Product.sku == row["sku"]))
+                        if p is not None:
+                            try:
+                                valid.append((row["sku"], to_paise(row["price"])))
+                            except ValueError as exc:
+                                errors.append({"row": i, "error": f"'price' {exc}"})
+                        else:
+                            errors.append({"row": i, "error": f"no product with SKU {row['sku']}"})
+                    else:
+                        errors.append({"row": i, "error": "'sku' must be a string"})
+                else:
+                    errors.append({"row": i, "error": "each row needs 'sku' and 'price'"})
+            else:
+                errors.append({"row": i, "error": "each row must be an object"})
+    else:
+        raise ValidationError("'prices' must be a non-empty list", details={"field": "prices"})
+    if errors:
+        raise ValidationError("some rows are invalid; nothing was changed",
+                              details={"rows": errors})
+    for sku, price_paise in valid:
+        product = catalog.get_product(sku, include_inactive=True)
+        catalog.update_product(product, {"price_paise": price_paise})
+    return {"updated": len(valid)}
 
 
 @admin_bp.post("/inventory/<sku>")
