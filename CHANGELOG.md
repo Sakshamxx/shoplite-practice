@@ -3,6 +3,11 @@
 All notable changes to ShopLite are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Quantity limits per cart line now depend on the category: 5 for electronics accessories, 10 for fitness and toys (2 above ₹2,000), 12 for stationery, 20 otherwise. Changing a line's quantity checks the same limits.
+
 ## [2.0.0] - 2026-09-15
 
 ### Added

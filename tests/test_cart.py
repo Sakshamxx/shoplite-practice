@@ -1,5 +1,7 @@
 """The shopping cart."""
 
+import pytest
+
 
 def test_cart_needs_login(client):
     """Anonymous users have no cart."""
@@ -58,3 +60,22 @@ def test_carts_are_per_user(client, customer, product):
     first, second, sku = customer(), customer(), product()
     client.post("/cart/items", headers=first, json={"sku": sku, "quantity": 1})
     assert client.get("/cart", headers=second).get_json()["items"] == []
+
+
+@pytest.mark.parametrize(("category", "price", "limit"), [
+    ("Electronics Accessories", "499.00", 5),
+    ("Fitness", "999.00", 10),
+    ("Toys", "2500.00", 2),
+    ("Stationery", "49.00", 12),
+    ("Kitchen", "299.00", 20),
+])
+def test_quantity_limit_depends_on_category(client, customer, product, category, price, limit):
+    """Each category has its own per-line limit, on add and on set."""
+    headers, sku = customer(), product(price=price, category=category, stock=100)
+    assert client.post("/cart/items", headers=headers,
+                       json={"sku": sku, "quantity": limit}).status_code == 201
+    over = client.post("/cart/items", headers=headers, json={"sku": sku, "quantity": 1})
+    assert over.status_code == 422
+    assert over.get_json()["error"]["code"] == "SL-CART-422"
+    response = client.put(f"/cart/items/{sku}", headers=headers, json={"quantity": limit + 1})
+    assert response.status_code == 422
