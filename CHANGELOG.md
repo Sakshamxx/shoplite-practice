@@ -3,6 +3,11 @@
 All notable changes to ShopLite are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Admin reports are cached for 60 seconds per set of parameters, so refreshing the dashboard doesn't re-run the report queries. The default date range now ends at the end of the current minute, so repeated loads share a cache entry.
+
 ## [2.0.0] - 2026-09-15
 
 ### Added

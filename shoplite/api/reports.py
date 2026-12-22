@@ -15,10 +15,10 @@ reports_bp.before_request(require_admin)
 
 
 def date_range() -> tuple[datetime, datetime]:
-    """Read ?start= and ?end= (ISO dates); default is the last 30 days."""
+    """Read ?start= and ?end= (ISO dates); default: the 30 days up to the end of this minute."""
     try:
         end = datetime.fromisoformat(request.args["end"]) if "end" in request.args \
-            else clock.utcnow()
+            else clock.utcnow().replace(second=0, microsecond=0) + timedelta(minutes=1)
         start = datetime.fromisoformat(request.args["start"]) if "start" in request.args \
             else end - timedelta(days=30)
     except ValueError:

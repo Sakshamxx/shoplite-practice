@@ -14,7 +14,7 @@ from shoplite import create_app
 from shoplite.extensions import db
 from shoplite.models.user import ROLE_ADMIN
 from shoplite.services.auth import register_user
-from shoplite.utils import clock
+from shoplite.utils import cache, clock
 
 TEST_CONFIG = {
     "TESTING": True,
@@ -80,6 +80,12 @@ def migrated_db(tmp_path):
     with app.app_context():
         upgrade()
     return path
+
+
+@pytest.fixture(autouse=True)
+def clear_report_cache():
+    """Start every test with an empty report cache."""
+    cache._store.clear()
 
 
 @pytest.fixture(autouse=True)
