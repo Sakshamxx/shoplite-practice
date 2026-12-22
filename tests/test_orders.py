@@ -101,3 +101,26 @@ def test_price_change_does_not_touch_old_orders(client, customer, product, buy, 
     client.patch(f"/admin/products/{sku}", headers=admin_headers, json={"price": "999.00"})
     item = client.get(f"/orders/{order_id}", headers=headers).get_json()["items"][0]
     assert item["unit_price_paise"] == 10000
+
+
+def test_order_history_filters_by_status(client, customer, product, buy):
+    """?status= shows only your orders in that status."""
+    headers = customer()
+    buy(headers, {product(): 1})
+    paid = client.get("/orders?status=paid", headers=headers).get_json()["items"]
+    shipped = client.get("/orders?status=shipped", headers=headers).get_json()["items"]
+    assert [order["status"] for order in paid] == ["paid"]
+    assert shipped == []
+
+
+def test_order_history_rejects_an_unknown_status(client, customer):
+    """An unknown status is a 422, not an empty list."""
+    response = client.get("/orders?status=lost", headers=customer())
+    assert response.status_code == 422
+
+
+def test_status_filter_never_shows_other_customers_orders(client, customer, product, buy):
+    """Filtering keeps the list to your own orders."""
+    alice, bob = customer(), customer()
+    buy(alice, {product(): 1})
+    assert client.get("/orders?status=paid", headers=bob).get_json()["items"] == []
