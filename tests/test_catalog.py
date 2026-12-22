@@ -54,3 +54,15 @@ def test_categories_are_listed(client, product):
     """Categories created with products are listed with slugs."""
     product(category="Home & Kitchen")
     assert client.get("/categories").get_json()["items"][0]["slug"] == "home-kitchen"
+
+
+def test_product_list_shows_ratings(client, customer, product, buy):
+    """Each listed product carries its average rating and review count."""
+    headers = customer()
+    reviewed, unreviewed = product(), product()
+    buy(headers, {reviewed: 1})
+    client.post(f"/products/{reviewed}/reviews", headers=headers,
+                json={"rating": 4, "title": "Solid"})
+    items = {item["sku"]: item for item in client.get("/products").get_json()["items"]}
+    assert items[reviewed]["rating"] == {"count": 1, "average": 4.0}
+    assert items[unreviewed]["rating"] == {"count": 0, "average": None}
