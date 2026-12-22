@@ -1,11 +1,14 @@
-"""Admin sales and stock reports in SQL, using bound parameters (:name), never string formatting."""
+"""Admin sales and stock reports: SQL with bound parameters (:name); top products via the ORM."""
 
+from collections import Counter
 from datetime import datetime
 
-from sqlalchemy import DateTime, bindparam, text
+from sqlalchemy import DateTime, bindparam, select, text
 
 from shoplite import faults
 from shoplite.extensions import db
+from shoplite.models import Order, OrderItem
+from shoplite.models.order import STATUS_PAID, STATUS_SHIPPED
 
 SALES_SUMMARY_SQL = text("""
     SELECT COUNT(*)                         AS orders,
@@ -15,20 +18,6 @@ SALES_SUMMARY_SQL = text("""
     FROM orders
     WHERE status IN ('paid', 'shipped')
       AND created_at >= :start AND created_at < :end
-""").bindparams(bindparam("start", type_=DateTime), bindparam("end", type_=DateTime))
-
-TOP_PRODUCTS_SQL = text("""
-    SELECT p.sku, p.name,
-           SUM(oi.quantity)                       AS units_sold,
-           SUM(oi.quantity * oi.unit_price_paise) AS revenue_paise
-    FROM order_items AS oi
-    JOIN orders   AS o ON o.id = oi.order_id
-    JOIN products AS p ON p.id = oi.product_id
-    WHERE o.status IN ('paid', 'shipped')
-      AND o.created_at >= :start AND o.created_at < :end
-    GROUP BY p.id
-    ORDER BY units_sold DESC, p.sku
-    LIMIT :limit
 """).bindparams(bindparam("start", type_=DateTime), bindparam("end", type_=DateTime))
 
 LOW_STOCK_SQL = text("""
@@ -49,10 +38,24 @@ def sales_summary(start: datetime, end: datetime) -> dict:
 
 
 def top_products(start: datetime, end: datetime, limit: int) -> list[dict]:
-    """Best-selling products by units between two dates."""
+    """Best-selling products by units between two dates.
+
+    Written with the ORM instead of raw SQL so it reads like the rest of the services and
+    works with the models directly.
+    """
     faults.maybe_slow_query()
-    rows = db.session.execute(TOP_PRODUCTS_SQL, {"start": start, "end": end, "limit": limit})
-    return [dict(row) for row in rows.mappings()]
+    items = db.session.scalars(
+        select(OrderItem).join(Order)
+        .where(Order.status.in_((STATUS_PAID, STATUS_SHIPPED)),
+               Order.created_at >= start, Order.created_at < end)
+    ).all()
+    units, revenue = Counter(), Counter()
+    for item in items:
+        units[item.product] += item.quantity
+        revenue[item.product] += item.quantity * item.unit_price_paise
+    ranked = sorted(units, key=lambda product: (-units[product], product.sku))
+    return [{"sku": product.sku, "name": product.name, "units_sold": units[product],
+             "revenue_paise": revenue[product]} for product in ranked[:limit]]
 
 
 def low_stock(threshold: int) -> list[dict]:
