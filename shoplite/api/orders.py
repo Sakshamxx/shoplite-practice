@@ -1,13 +1,16 @@
-"""Checkout and order history."""
+"""Checkout, order history and GST invoices."""
+
+from datetime import datetime
 
 from flask import Blueprint, g, request
 from sqlalchemy import select
 
-from shoplite.api.helpers import json_body, login_required
-from shoplite.errors import NotFound
+from shoplite.api.helpers import json_body, login_required, require_admin
+from shoplite.errors import NotFound, ValidationError
 from shoplite.extensions import db
 from shoplite.models import Order
 from shoplite.services.checkout import checkout
+from shoplite.services.invoices import build_invoice, invoices_since
 from shoplite.utils.pagination import page_args, paginate
 from shoplite.utils.validation import get_str
 
@@ -43,3 +46,25 @@ def get_order(order_id: int):
     if order is None or (order.user_id != g.current_user.id and not g.current_user.is_admin):
         raise NotFound("order not found", code="SL-ORD-404")
     return order.to_dict()
+
+
+@orders_bp.get("/<int:order_id>/invoice")
+@login_required
+def get_invoice(order_id: int):
+    """The GST invoice for one of your orders."""
+    order = db.session.get(Order, order_id)
+    if order is None:
+        raise NotFound("order not found", code="SL-ORD-404")
+    return build_invoice(order)
+
+
+@orders_bp.get("/invoices")
+@login_required
+def export_invoices():
+    """Finance export: invoices for all paid or shipped orders since ?since= (an ISO date)."""
+    require_admin()
+    try:
+        since = datetime.fromisoformat(request.args["since"])
+    except (KeyError, ValueError):
+        raise ValidationError("'since' must be an ISO date, e.g. 2026-10-01") from None
+    return {"invoices": invoices_since(since)}
