@@ -80,3 +80,26 @@ def test_token_expires(client, customer, move_clock):
     headers = customer()
     move_clock(timedelta(hours=25))
     assert client.get("/auth/me", headers=headers).status_code == 401
+
+
+def test_update_own_name(client, customer):
+    """A customer can change their display name."""
+    headers = customer()
+    response = client.patch("/auth/me", headers=headers, json={"name": "Asha Rao"})
+    assert response.status_code == 200
+    assert client.get("/auth/me", headers=headers).get_json()["name"] == "Asha Rao"
+
+
+def test_update_rejects_a_long_name(client, customer):
+    """Names are at most 120 characters."""
+    response = client.patch("/auth/me", headers=customer(), json={"name": "x" * 121})
+    assert response.status_code == 422
+
+
+def test_update_cannot_change_the_password_hash(client, customer):
+    """The password hash can't be overwritten through the profile."""
+    headers = customer("hash@shoplite.test")
+    client.patch("/auth/me", headers=headers, json={"password_hash": "nope"})
+    login = client.post("/auth/login", json={"email": "hash@shoplite.test",
+                                             "password": "correct-horse-1"})
+    assert login.status_code == 200
